@@ -15,8 +15,14 @@ touch app/config.py
 touch app/ingestion/__init__.py
 touch app/ingestion/processor.py
 
-touch app/ingestion/chunking/__init__.py
+
 touch app/ingestion/loaders/__init__.py
+touch app/ingestion/loaders/html.py
+touch app/ingestion/loaders/pdf.py
+touch app/ingestion/loaders/office.py
+touch app/ingestion/loaders/text.py
+
+touch app/ingestion/chunking/__init__.py
 
 touch app/services/__init__.py
 touch app/services/retrival/__init__.py
