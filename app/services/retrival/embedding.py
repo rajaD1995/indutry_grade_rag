@@ -1,0 +1,107 @@
+import logfire
+import time
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from app.config import setting
+
+BATCH_SIZE = 50
+# In new embedding model with mrl the dimension can be changed
+_GEMINI_DIM = 3072  # If it gives rate limit then we use fallback. gemini-embedding-001
+_FALLBACK_DIM = 768  # all-mpnet-base-v2
+
+_active_model = None
+_model_type:str | None= None  # Gemini or fallback
+
+# 1. calling prime 1 embedding call. health check call to gemini model. 
+def _probe_gemini():
+    """Try to call embed model call to verify gemini is reachcable. Return model or none"""
+    try:
+        # model fetching for embedding
+        model = GoogleGenerativeAIEmbeddings(
+            model = "models/gemini-embedding-2-preview", # input: Text, image, video, audio, PDF, output:Text embeddings
+            api_key = setting.GEMINI_API_KEY,
+        )
+        model.embed_query("probe")
+        # observability
+        logfire.info("gemini embedding is ready (gemini-embedding-2-preview - dim-3072)")
+        return model
+    except Exception as e:
+        logfire.info(f"Gemini embedding model fail {e}. use fallback - sentence-transformer")
+        return None
+# 2. calling fallback embedding model
+def _load_fallback():
+    from sentence_transformers import SentenceTransformer
+    logfire.info("Loading sentence tranformer as fallback model - all-mpnet-base-v2 (768 - dim)")
+    return SentenceTransformer("all-mpnet-base-v2")
+
+# 3. Initialisation of model or selection of model as per fallback rule
+# Singleton pattern - Only runs once
+def _init():
+    # redefining these two variable as initialy we assign them "None"
+    global _active_model, _model_type
+
+    # If _active_model has already an Model not "None" then it will not enter in the upcoming if-else loop
+    # Checks if already initialized - avoids repeated probes
+    if _active_model is not None:
+        return
+    
+    # For the first time when _active_model is None. To select a model
+    gemini = _probe_gemini()
+    if gemini:
+        _active_model = gemini
+        _model_type = 'gemini'
+    else:
+        _active_model = _load_fallback
+        _model_type = "fallback"
+
+
+# 4.
+def get_embedding_dim() -> int:
+    """return the vector dimension of active model. call after _init"""
+    _init()
+    return _GEMINI_DIM if _model_type == 'gemini' else _FALLBACK_DIM
+
+# 5.
+# What is list[list[float]]?
+# Outer list: Contains 50 vectors (one per text)
+# Inner list: Contains 3072 or 768 floats (the vector)
+# Example: [[0.1, 0.2, ...], [0.3, 0.4, ...]]
+def _embed_batch(batch: list[str]) -> list[list[float]]:
+    if _active_model == 'gemini':
+        for attempt in range(4):
+            try:
+                return _active_model.embed_documents(batch)
+            except Exception as e:
+                err = str(e).lower()
+                is_rate_limit = any(x in err for x in ("429","rate","quota","resource_exhausted"))
+                if is_rate_limit and attempt<3:
+                     # Exponential backoff: 1s, 2s, 4s, 8s
+                    wait = 2 ** attempt
+                    logfire.warning(
+                        f"gemini rate limit - retrying in {wait}s"
+                        f"(attempt {attempt+1}/4.)"
+                    )
+                    time.sleep(wait)
+                else:
+                    logfire.error(f"gemini embedding failed: {e}")
+                    raise
+        raise RuntimeError("Gemini rate limit error persisted after 4 attempt")
+    else:
+        return _active_model.encode(batch, show_progress_bar = False).tolist()
+
+# 6. for retirval when query is passed from stremlit via fastapi to here
+def embed_query(query:str) -> list[float]:
+    _init()
+    if _model_type =="gemini":
+        return _active_model.embed_query(query)
+    return _active_model.encode([query])[0].tolist()
+
+
+# 7.
+def embed_texts(texts: list[str]) -> list[list[float]]:
+    _init()
+    all_embedding: list[list[float]] = []
+    for i in range(0,len(texts),BATCH_SIZE):
+        batch = texts[i:i+BATCH_SIZE]
+        with logfire.span("EMBED BATCH", model = _model_type,start=i,size=len(batch)):
+            all_embedding.extend(_embed_batch(batch))
+    return all_embedding

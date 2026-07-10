@@ -1,5 +1,5 @@
 from bs4 import BeautifulSoup
-import logfire
+import logfire  # Python observability/telemetry library from Pydantic
 
 def parse_html(file_path: str):
     """
