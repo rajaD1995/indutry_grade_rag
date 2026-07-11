@@ -12,5 +12,7 @@ class Settings:
     GROQ_API_KEY = os.getenv("GROQ_API_KEY")
     GROQ_MODEL = "llama-3.3-70b-versatile"
     GROQ_FALLBACK_API_KEY = os.getenv("GROQ_FALLBACK_API_KEY")
+    LOGFIRE_BASE_URL="https://logfire-us.pydantic.dev"
+    LOGFIRE_TOKEN= os.getenv("LOGFIRE_TOKEN")
 
-setting = Settings()
+settings = Settings()

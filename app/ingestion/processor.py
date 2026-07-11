@@ -45,25 +45,27 @@ from app.services.retrival.embedding import embed_texts, get_embedding_dim
 
 # Local folder where parsed + chunked JSON metadata is saved
 PROCESSED_DATA_DIR = "processed_data"
-# ✅ Stores metadata locally instead of GCS
-# ✅ Each file gets a JSON with filename, source_type, and chunks
+# Stores metadata locally instead of GCS
+# Each file gets a JSON with filename, source_type, and chunks
 
 # Initialize Qdrant Client
 qdrant_client = QdrantClient(
     url=settings.QDRANT_URL,
     api_key=settings.QDRANT_API_KEY,
 )
-# ✅ Qdrant is the vector database
-# ✅ Stores embeddings and metadata for retrieval
+# Qdrant is the vector database
+# Stores embeddings and metadata for retrieval
 
-# ============================================================================
+
 # HELPER FUNCTIONS
-# ============================================================================
-
+# data: The actual content being saved - contains the extracted and chunked text.
+# Debugging and audit, Avoiding re-processing if needed, Reference for incremental updates
+# source_type: "true", "noisy", "legal",... Category or classification of the document source.
 def save_processed_locally(data: dict, source_type: str, filename: str) -> str:
     """Save parsed chunk metadata as JSON in processed_data/<source_type>/."""
     folder = os.path.join(PROCESSED_DATA_DIR, source_type)
     os.makedirs(folder, exist_ok=True)  # ✅ Create folder if doesn't exist
+    # create json file
     dest = os.path.join(folder, f"{filename}.json")
     with open(dest, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=2)
@@ -110,7 +112,7 @@ def process_file(file_path: str, filename: str, source_type: str):
             # ────────────────────────────────────────────────────────────────
             
             chunks = chunk_text(full_text)
-            # ✅ Splits text into semantic chunks (paragraph-based)
+            # ✅ Splits text into paragraph-based chunks
             # ✅ chunk_size = 1500 (soft limit)
             if not chunks:
                 return
