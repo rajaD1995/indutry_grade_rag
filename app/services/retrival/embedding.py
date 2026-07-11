@@ -3,11 +3,13 @@ import time
 from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from app.config import setting
 
+
 BATCH_SIZE = 50
 # In new embedding model with mrl the dimension can be changed
 _GEMINI_DIM = 3072  # If it gives rate limit then we use fallback. gemini-embedding-001
 _FALLBACK_DIM = 768  # all-mpnet-base-v2
 
+# later need to redefine it.
 _active_model = None
 _model_type:str | None= None  # Gemini or fallback
 
@@ -37,6 +39,8 @@ def _load_fallback():
 # Singleton pattern - Only runs once
 def _init():
     # redefining these two variable as initialy we assign them "None"
+    # So declearing them as global variable so that it do not start with None
+    # Rather start with the model it was assigned previously
     global _active_model, _model_type
 
     # If _active_model has already an Model not "None" then it will not enter in the upcoming if-else loop
@@ -44,6 +48,9 @@ def _init():
     if _active_model is not None:
         return
     
+    # If _active_model, _model_type is not declear here, global then
+    # the gemini it start again and again (Cost of Re-initializing Without the Check)
+    # In case of fallback as local model is used, time and again the 500mb or more will download again
     # For the first time when _active_model is None. To select a model
     gemini = _probe_gemini()
     if gemini:
@@ -54,13 +61,19 @@ def _init():
         _model_type = "fallback"
 
 
-# 4.
+# 4. Why we need it:
+# Vector DB Creation: Qdrant collections need dimension specified upfront
+# Validation: We verify every embedding before storage
+# API Metadata: Clients need to know vector size
+# Monitoring: We detect dimension mismatches immediately
+# Testing: We validate embedding consistency
+# Conditional Logic: Different dimensions may require different processing
 def get_embedding_dim() -> int:
     """return the vector dimension of active model. call after _init"""
     _init()
     return _GEMINI_DIM if _model_type == 'gemini' else _FALLBACK_DIM
 
-# 5.
+# 5. Batch Embedding - The Heart of the System
 # What is list[list[float]]?
 # Outer list: Contains 50 vectors (one per text)
 # Inner list: Contains 3072 or 768 floats (the vector)
@@ -96,7 +109,7 @@ def embed_query(query:str) -> list[float]:
     return _active_model.encode([query])[0].tolist()
 
 
-# 7.
+# 7. Main Batch Embedding Function
 def embed_texts(texts: list[str]) -> list[list[float]]:
     _init()
     all_embedding: list[list[float]] = []

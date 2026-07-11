@@ -23,6 +23,7 @@ touch app/ingestion/loaders/office.py
 touch app/ingestion/loaders/text.py
 
 touch app/ingestion/chunking/__init__.py
+touch app/ingestion/chunking/splitter.py
 
 touch app/services/__init__.py
 touch app/services/retrival/__init__.py
