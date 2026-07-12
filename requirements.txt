@@ -68,3 +68,5 @@ deepeval                    # Pytest-compatible test runner wrapping RAGAS & saf
 langfuse                    # Live production monitoring, tracing & user feedback collection
 
 fitz
+langchain_groq
+flashrank
